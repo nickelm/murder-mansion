@@ -216,6 +216,270 @@
     color: #444;
     pointer-events: none;
   }
+
+  /* --- Accusation Button --- */
+  #accuse-area {
+    padding: 8px 12px;
+    background: #1a1a1a;
+    border-bottom: 2px solid #333;
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+  }
+  #accuse-btn {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7px;
+    padding: 6px 12px;
+    background: #c0392b;
+    border: none;
+    color: #fff;
+    cursor: pointer;
+    text-transform: uppercase;
+  }
+  #accuse-btn:hover { background: #e74c3c; }
+  #accuse-btn.disabled {
+    background: #333;
+    color: #666;
+    cursor: default;
+  }
+  #accuse-btn.disabled:hover { background: #333; }
+  #accusation-status {
+    font-size: 7px;
+    color: #888;
+  }
+
+  /* --- Accusation Modal --- */
+  #accuse-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.85);
+    z-index: 50;
+    align-items: center;
+    justify-content: center;
+  }
+  #accuse-overlay.active { display: flex; }
+  #accuse-box {
+    background: #1a1a1a;
+    border: 2px solid #c0392b;
+    padding: 24px;
+    max-width: 600px;
+    width: 90%;
+  }
+  #accuse-box h2 {
+    color: #c0392b;
+    font-size: 12px;
+    margin-bottom: 16px;
+    text-align: center;
+  }
+  #accuse-box .subtitle {
+    font-size: 8px;
+    color: #888;
+    text-align: center;
+    margin-bottom: 16px;
+  }
+  .suspect-row {
+    display: flex;
+    justify-content: center;
+    gap: 10px;
+    margin-bottom: 16px;
+    flex-wrap: wrap;
+  }
+  .suspect-card {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    cursor: pointer;
+    padding: 8px;
+    border: 2px solid #333;
+    background: #111;
+    width: 80px;
+    transition: border-color 0.2s;
+  }
+  .suspect-card:hover { border-color: #888; }
+  .suspect-card.selected { border-color: #c0392b; background: #2d1a1a; }
+  .suspect-card .portrait {
+    width: 40px;
+    height: 40px;
+    margin-bottom: 6px;
+  }
+  .suspect-card .suspect-name {
+    font-size: 6px;
+    color: #e0d5c1;
+    text-align: center;
+    line-height: 1.4;
+  }
+  .suspect-card .suspect-role {
+    font-size: 5px;
+    color: #888;
+    text-align: center;
+  }
+  #evidence-input {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 8px;
+    padding: 8px;
+    background: #0a0a0a;
+    border: 1px solid #333;
+    color: #e0d5c1;
+    width: 100%;
+    box-sizing: border-box;
+    margin-bottom: 8px;
+    resize: none;
+    height: 48px;
+  }
+  #evidence-input:focus { outline: none; border-color: #c0392b; }
+  #evidence-char-count {
+    font-size: 6px;
+    color: #555;
+    text-align: right;
+    margin-bottom: 12px;
+  }
+  #submit-accusation {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    padding: 10px 20px;
+    background: #c0392b;
+    border: none;
+    color: #fff;
+    cursor: pointer;
+    display: block;
+    margin: 0 auto;
+  }
+  #submit-accusation:hover { background: #e74c3c; }
+  #submit-accusation:disabled { background: #333; color: #666; cursor: default; }
+  #submit-accusation:disabled:hover { background: #333; }
+  #cancel-accusation {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 7px;
+    padding: 6px 12px;
+    background: none;
+    border: 1px solid #444;
+    color: #888;
+    cursor: pointer;
+    display: block;
+    margin: 8px auto 0;
+  }
+  #cancel-accusation:hover { border-color: #888; color: #ccc; }
+
+  /* --- Reveal Overlay --- */
+  #reveal-overlay {
+    display: none;
+    position: fixed;
+    inset: 0;
+    background: rgba(0,0,0,0.92);
+    z-index: 60;
+    align-items: center;
+    justify-content: center;
+    overflow-y: auto;
+  }
+  #reveal-overlay.active { display: flex; }
+  #reveal-box {
+    background: #1a1a1a;
+    border: 2px solid #c0392b;
+    padding: 32px;
+    max-width: 700px;
+    width: 90%;
+    max-height: 90vh;
+    overflow-y: auto;
+  }
+  #reveal-box h2 {
+    color: #c0392b;
+    font-size: 16px;
+    text-align: center;
+    margin-bottom: 8px;
+    text-shadow: 2px 2px 0 #000;
+  }
+  .reveal-subtitle {
+    font-size: 8px;
+    color: #888;
+    text-align: center;
+    margin-bottom: 20px;
+  }
+  .reveal-suspects {
+    display: flex;
+    justify-content: center;
+    gap: 8px;
+    margin-bottom: 20px;
+    flex-wrap: wrap;
+  }
+  .reveal-suspect {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    padding: 8px;
+    border: 2px solid #333;
+    background: #111;
+    width: 80px;
+    opacity: 0.5;
+  }
+  .reveal-suspect.guilty {
+    border-color: #c0392b;
+    background: #2d1a1a;
+    opacity: 1;
+    box-shadow: 0 0 12px rgba(192,57,43,0.5);
+  }
+  .reveal-suspect.accused { opacity: 0.8; }
+  .reveal-suspect .suspect-name {
+    font-size: 6px;
+    color: #e0d5c1;
+    text-align: center;
+    line-height: 1.4;
+  }
+  .reveal-suspect .suspect-role {
+    font-size: 5px;
+    color: #888;
+    text-align: center;
+  }
+  .reveal-suspect .vote-count {
+    font-size: 10px;
+    color: #f39c12;
+    margin-top: 4px;
+  }
+  .reveal-suspect .vote-label {
+    font-size: 5px;
+    color: #888;
+  }
+  #reveal-summary {
+    font-size: 8px;
+    line-height: 2;
+    color: #e0d5c1;
+    margin-bottom: 20px;
+    padding: 16px;
+    background: #111;
+    border-left: 2px solid #c0392b;
+  }
+  #reveal-scoreboard h3 {
+    font-size: 9px;
+    color: #2ecc71;
+    margin-bottom: 8px;
+    text-align: center;
+  }
+  #reveal-scoreboard .correct-list {
+    font-size: 8px;
+    color: #e0d5c1;
+    text-align: center;
+    line-height: 2;
+    margin-bottom: 20px;
+  }
+  #reveal-scoreboard .no-correct {
+    font-size: 8px;
+    color: #888;
+    text-align: center;
+    font-style: italic;
+    margin-bottom: 20px;
+  }
+  #close-reveal {
+    font-family: 'Press Start 2P', monospace;
+    font-size: 9px;
+    padding: 10px 20px;
+    background: #c0392b;
+    border: none;
+    color: #fff;
+    cursor: pointer;
+    display: block;
+    margin: 0 auto;
+  }
+  #close-reveal:hover { background: #e74c3c; }
 </style>
 </head>
 <body>
@@ -237,6 +501,31 @@
   </div>
 </div>
 
+<!-- Accusation Overlay -->
+<div id="accuse-overlay">
+  <div id="accuse-box">
+    <h2>FILE YOUR ACCUSATION</h2>
+    <div class="subtitle">Choose the suspect you believe is guilty</div>
+    <div class="suspect-row" id="suspect-row"></div>
+    <textarea id="evidence-input" placeholder="State your evidence (max 200 characters)..." maxlength="200"></textarea>
+    <div id="evidence-char-count">0 / 200</div>
+    <button id="submit-accusation" disabled>SUBMIT ACCUSATION</button>
+    <button id="cancel-accusation">CANCEL</button>
+  </div>
+</div>
+
+<!-- Reveal Overlay -->
+<div id="reveal-overlay">
+  <div id="reveal-box">
+    <h2>THE TRUTH</h2>
+    <div class="reveal-subtitle">The investigation is complete.</div>
+    <div class="reveal-suspects" id="reveal-suspects"></div>
+    <div id="reveal-summary"></div>
+    <div id="reveal-scoreboard"></div>
+    <button id="close-reveal">CLOSE</button>
+  </div>
+</div>
+
 <!-- Game -->
 <div id="game-container">
   <div id="canvas-wrapper">
@@ -250,6 +539,10 @@
     <div id="nearby-panel">
       <span style="color:#555">Nearby: </span>
       <span id="nearby-agents">No one</span>
+    </div>
+    <div id="accuse-area">
+      <button id="accuse-btn">ACCUSE</button>
+      <span id="accusation-status"></span>
     </div>
     <div id="chat-log"></div>
     <div id="chat-input-area">
@@ -275,6 +568,8 @@ let agentFacings = {}; // agentId -> facing direction
 let mapData = null;
 let camera = { x: 0, y: 0 };
 let nearbyAgentList = [];
+let hasAccused = false;
+let selectedSuspectId = null;
 
 // --- Constants ---
 const TILE = 16;
@@ -817,6 +1112,16 @@ let lastMoveTime = 0;
 const MOVE_INTERVAL = 150; // ms between moves (for held keys)
 
 document.addEventListener('keydown', (e) => {
+  // Block keys while accusation or reveal modal is open
+  if (document.getElementById('accuse-overlay').classList.contains('active')) {
+    if (e.key === 'Escape') document.getElementById('accuse-overlay').classList.remove('active');
+    return;
+  }
+  if (document.getElementById('reveal-overlay').classList.contains('active')) {
+    if (e.key === 'Escape') document.getElementById('reveal-overlay').classList.remove('active');
+    return;
+  }
+
   // Don't process movement if chat input is focused
   if (document.activeElement === document.getElementById('chat-input')) {
     if (e.key === 'Enter') {
@@ -971,6 +1276,17 @@ socket.on('init', (data) => {
   render();
 
   appendChatMessage({ type: 'system', message: 'You have arrived at Ashworth Mansion. Move close to suspects and speak to them.' });
+
+  // Restore accusation count
+  if (data.accusationCount) {
+    document.getElementById('accusation-status').textContent =
+      `Accusations: ${data.accusationCount.filed}/${data.accusationCount.total}`;
+  }
+
+  // If reveal already happened, show it
+  if (data.revealData) {
+    showReveal(data.revealData);
+  }
 });
 
 socket.on('playerJoined', (player) => {
@@ -1038,6 +1354,172 @@ document.getElementById('join-btn').addEventListener('click', joinGame);
 document.getElementById('close-briefing').addEventListener('click', () => {
   document.getElementById('briefing-overlay').classList.remove('active');
   document.getElementById('chat-input').focus();
+});
+
+// ============================================================
+// ACCUSATION SYSTEM
+// ============================================================
+
+document.getElementById('accuse-btn').addEventListener('click', () => {
+  if (hasAccused) return;
+  openAccuseModal();
+});
+
+function openAccuseModal() {
+  selectedSuspectId = null;
+  document.getElementById('evidence-input').value = '';
+  document.getElementById('evidence-char-count').textContent = '0 / 200';
+  document.getElementById('submit-accusation').disabled = true;
+
+  const row = document.getElementById('suspect-row');
+  row.innerHTML = '';
+  for (const agent of agents) {
+    const card = document.createElement('div');
+    card.className = 'suspect-card';
+    card.dataset.agentId = agent.id;
+
+    const portrait = document.createElement('div');
+    portrait.className = 'portrait';
+    portrait.style.backgroundColor = AGENT_COLORS[agent.sprite] || '#888';
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'suspect-name';
+    nameEl.textContent = agent.name;
+
+    const roleEl = document.createElement('div');
+    roleEl.className = 'suspect-role';
+    roleEl.textContent = agent.role;
+
+    card.appendChild(portrait);
+    card.appendChild(nameEl);
+    card.appendChild(roleEl);
+
+    card.addEventListener('click', () => {
+      row.querySelectorAll('.suspect-card').forEach(c => c.classList.remove('selected'));
+      card.classList.add('selected');
+      selectedSuspectId = agent.id;
+      updateSubmitButton();
+    });
+
+    row.appendChild(card);
+  }
+
+  document.getElementById('accuse-overlay').classList.add('active');
+}
+
+document.getElementById('evidence-input').addEventListener('input', (e) => {
+  const len = e.target.value.length;
+  document.getElementById('evidence-char-count').textContent = `${len} / 200`;
+  updateSubmitButton();
+});
+
+function updateSubmitButton() {
+  const hasSelection = selectedSuspectId !== null;
+  const hasText = document.getElementById('evidence-input').value.trim().length > 0;
+  document.getElementById('submit-accusation').disabled = !(hasSelection && hasText);
+}
+
+document.getElementById('submit-accusation').addEventListener('click', () => {
+  if (!selectedSuspectId) return;
+  const justification = document.getElementById('evidence-input').value.trim();
+  if (!justification) return;
+  socket.emit('accuse', { suspectId: selectedSuspectId, justification });
+});
+
+document.getElementById('cancel-accusation').addEventListener('click', () => {
+  document.getElementById('accuse-overlay').classList.remove('active');
+});
+
+// --- Accusation socket handlers ---
+
+socket.on('accuseConfirm', (data) => {
+  hasAccused = true;
+  const btn = document.getElementById('accuse-btn');
+  btn.textContent = `ACCUSED: ${data.suspectName}`;
+  btn.classList.add('disabled');
+  document.getElementById('accuse-overlay').classList.remove('active');
+});
+
+socket.on('accuseError', (data) => {
+  appendChatMessage({ type: 'system', message: `Accusation error: ${data.message}` });
+});
+
+socket.on('accusationCount', (data) => {
+  document.getElementById('accusation-status').textContent =
+    `Accusations: ${data.filed}/${data.total}`;
+});
+
+// ============================================================
+// REVEAL SYSTEM
+// ============================================================
+
+socket.on('reveal', (data) => {
+  showReveal(data);
+});
+
+function showReveal(data) {
+  const suspectsContainer = document.getElementById('reveal-suspects');
+  suspectsContainer.innerHTML = '';
+
+  for (const suspect of data.suspectCounts) {
+    const card = document.createElement('div');
+    card.className = 'reveal-suspect';
+    if (suspect.isKiller) card.classList.add('guilty');
+    if (suspect.count > 0) card.classList.add('accused');
+
+    const portrait = document.createElement('div');
+    portrait.className = 'portrait';
+    portrait.style.width = '40px';
+    portrait.style.height = '40px';
+    portrait.style.backgroundColor = AGENT_COLORS[suspect.sprite] || '#888';
+
+    const nameEl = document.createElement('div');
+    nameEl.className = 'suspect-name';
+    nameEl.textContent = suspect.name;
+
+    const roleEl = document.createElement('div');
+    roleEl.className = 'suspect-role';
+    roleEl.textContent = suspect.role;
+
+    const countEl = document.createElement('div');
+    countEl.className = 'vote-count';
+    countEl.textContent = suspect.count;
+
+    const labelEl = document.createElement('div');
+    labelEl.className = 'vote-label';
+    labelEl.textContent = suspect.count === 1 ? 'vote' : 'votes';
+
+    card.appendChild(portrait);
+    card.appendChild(nameEl);
+    card.appendChild(roleEl);
+    card.appendChild(countEl);
+    card.appendChild(labelEl);
+    suspectsContainer.appendChild(card);
+  }
+
+  document.getElementById('reveal-summary').textContent = data.aiSummary;
+
+  const scoreboard = document.getElementById('reveal-scoreboard');
+  if (data.correctPlayers.length > 0) {
+    scoreboard.innerHTML =
+      `<h3>CORRECT DETECTIVES</h3>` +
+      `<div class="correct-list">${data.correctPlayers.join(' &bull; ')}</div>`;
+  } else {
+    scoreboard.innerHTML =
+      `<h3>RESULTS</h3>` +
+      `<div class="no-correct">No one identified the true killer.</div>`;
+  }
+
+  document.getElementById('reveal-overlay').classList.add('active');
+
+  const btn = document.getElementById('accuse-btn');
+  btn.textContent = 'CASE CLOSED';
+  btn.classList.add('disabled');
+  hasAccused = true;
+}
+
+document.getElementById('close-reveal').addEventListener('click', () => {
+  document.getElementById('reveal-overlay').classList.remove('active');
 });
 </script>
 </body>

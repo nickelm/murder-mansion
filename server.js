@@ -17,6 +17,110 @@ const io = new Server(server, {
 
 app.use(express.static('public'));
 
+// --- Admin reveal route ---
+app.get('/admin/reveal', async (req, res) => {
+  const adminKey = process.env.ADMIN_KEY;
+  if (!adminKey) {
+    return res.status(500).json({ error: 'ADMIN_KEY not configured in .env' });
+  }
+  if (req.query.key !== adminKey) {
+    return res.status(403).json({ error: 'Invalid admin key.' });
+  }
+  if (revealData) {
+    return res.status(400).json({ error: 'Reveal already triggered.', revealData });
+  }
+  if (accusations.size === 0) {
+    return res.status(400).json({ error: 'No accusations filed yet.' });
+  }
+
+  // Group accusations by suspect
+  const allAccusations = Array.from(accusations.values());
+  const grouped = {};
+  for (const acc of allAccusations) {
+    if (!grouped[acc.suspectId]) {
+      grouped[acc.suspectId] = { name: acc.suspectName, accusations: [] };
+    }
+    grouped[acc.suspectId].accusations.push({
+      playerName: acc.playerName,
+      justification: acc.justification,
+    });
+  }
+
+  const killer = AGENTS.find(a => a.isKiller);
+  const killerId = killer.id;
+  const killerName = killer.name;
+
+  const suspectCounts = AGENTS.map(a => ({
+    id: a.id,
+    name: a.name,
+    role: a.role,
+    sprite: a.sprite,
+    count: grouped[a.id] ? grouped[a.id].accusations.length : 0,
+    isKiller: a.isKiller || false,
+  }));
+
+  const correctAccusations = grouped[killerId]?.accusations || [];
+  const correctPlayers = correctAccusations.map(a => a.playerName);
+
+  // Generate AI summary
+  let aiSummary = '';
+  try {
+    const correctJustifications = correctAccusations
+      .map(a => `- ${a.playerName}: "${a.justification}"`)
+      .join('\n');
+
+    const wrongEntries = Object.entries(grouped).filter(([id]) => id !== killerId);
+    const wrongSummary = wrongEntries
+      .map(([, data]) => {
+        const lines = data.accusations.map(a => `  - ${a.playerName}: "${a.justification}"`).join('\n');
+        return `Accused ${data.name} (${data.accusations.length} vote(s)):\n${lines}`;
+      })
+      .join('\n');
+
+    const prompt = `You are the narrator of a murder mystery game set in Ashworth Mansion. Lord Ashworth was poisoned with belladonna in his wine by the chef, Mrs. Blackwood.
+
+The investigation is complete. Here are the players' accusations:
+
+CORRECT ACCUSATIONS (accused Mrs. Blackwood, the true killer):
+${correctJustifications || '(None — no one guessed correctly!)'}
+
+INCORRECT ACCUSATIONS:
+${wrongSummary || '(None — everyone guessed correctly!)'}
+
+Write a dramatic 3-4 paragraph reveal in the style of an 8-bit mystery game narrator. Include:
+1. A tense buildup acknowledging the investigation
+2. Recognition of the incorrect accusations (briefly explain why those suspects were suspicious but innocent)
+3. The dramatic reveal that Mrs. Blackwood poisoned the wine with belladonna from the garden
+4. If anyone guessed correctly, praise their detective work and quote or paraphrase their best reasoning
+
+Keep it under 250 words. Use dramatic, gothic language befitting a Victorian murder mystery. Do not use asterisks or action text.`;
+
+    const response = await anthropic.messages.create({
+      model: 'claude-haiku-4-5-20251001',
+      max_tokens: 400,
+      system: 'You are a dramatic narrator for a murder mystery game. Write in a gothic, theatrical style.',
+      messages: [{ role: 'user', content: prompt }],
+    });
+    aiSummary = response.content[0].text;
+  } catch (error) {
+    console.error('Error generating reveal summary:', error.message);
+    aiSummary = 'The truth, though shrouded in shadow, has at last come to light. Mrs. Blackwood, the trusted chef of thirty years, laced Lord Ashworth\'s wine with deadly belladonna plucked from the very garden she tended. Driven to desperation by the threat of losing her home, she committed the unthinkable.';
+  }
+
+  revealData = {
+    killerName,
+    killerId,
+    suspectCounts,
+    aiSummary,
+    correctPlayers,
+    totalAccusations: allAccusations.length,
+  };
+
+  io.emit('reveal', revealData);
+  console.log(`REVEAL triggered. ${correctPlayers.length}/${allAccusations.length} correct.`);
+  res.json({ success: true, revealData });
+});
+
 // --- Anthropic client ---
 const anthropic = new Anthropic({
   apiKey: process.env.ANTHROPIC_API_KEY,
@@ -27,6 +131,8 @@ const mapData = generateMap();
 const players = new Map();       // socketId -> { id, name, x, y, color }
 const agentMemories = new Map(); // agentId -> [{ role, content }]
 const agentCooldowns = new Map(); // agentId -> timestamp (prevent spam)
+const accusations = new Map();    // socketId -> { playerName, suspectId, suspectName, justification, timestamp }
+let revealData = null;            // set once by /admin/reveal, then sent to late joiners
 
 // Initialize agent memories
 for (const agent of AGENTS) {
@@ -178,6 +284,8 @@ io.on('connection', (socket) => {
       })),
       players: Array.from(players.values()),
       briefing: MYSTERY_BRIEFING,
+      accusationCount: { filed: accusations.size, total: players.size },
+      revealData: revealData,
     });
 
     // Notify others
@@ -315,12 +423,66 @@ io.on('connection', (socket) => {
     io.to(targetId).emit('chatMessage', { ...whisperMsg, to: target.name });
   });
 
+  // --- Accusation ---
+  socket.on('accuse', (data) => {
+    const player = players.get(socket.id);
+    if (!player) return;
+
+    if (revealData) {
+      socket.emit('accuseError', { message: 'The case has already been revealed.' });
+      return;
+    }
+    if (accusations.has(socket.id)) {
+      socket.emit('accuseError', { message: 'You have already filed an accusation.' });
+      return;
+    }
+
+    const suspectId = (data.suspectId || '').trim();
+    const validAgent = AGENTS.find(a => a.id === suspectId);
+    if (!validAgent) {
+      socket.emit('accuseError', { message: 'Invalid suspect.' });
+      return;
+    }
+
+    const justification = (data.justification || '').trim();
+    if (!justification || justification.length > 200) {
+      socket.emit('accuseError', { message: 'Justification must be 1-200 characters.' });
+      return;
+    }
+
+    accusations.set(socket.id, {
+      playerName: player.name,
+      suspectId: suspectId,
+      suspectName: validAgent.name,
+      justification: justification,
+      timestamp: Date.now(),
+    });
+
+    socket.emit('accuseConfirm', {
+      suspectId: suspectId,
+      suspectName: validAgent.name,
+    });
+
+    io.emit('accusationCount', {
+      filed: accusations.size,
+      total: players.size,
+    });
+
+    socket.emit('chatMessage', {
+      type: 'system',
+      message: `You have accused ${validAgent.name}. Your accusation has been filed.`,
+    });
+
+    console.log(`${player.name} accused ${validAgent.name}: "${justification}"`);
+  });
+
   socket.on('disconnect', () => {
     const player = players.get(socket.id);
     if (player) {
       console.log(`${player.name} disconnected`);
       players.delete(socket.id);
       io.emit('playerLeft', { id: socket.id });
+      io.emit('accusationCount', { filed: accusations.size, total: players.size });
     }
   });
 });
