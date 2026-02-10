@@ -299,9 +299,10 @@
   .suspect-card:hover { border-color: #888; }
   .suspect-card.selected { border-color: #c0392b; background: #2d1a1a; }
   .suspect-card .portrait {
-    width: 40px;
-    height: 40px;
+    width: 48px;
+    height: 48px;
     margin-bottom: 6px;
+    image-rendering: pixelated;
   }
   .suspect-card .suspect-name {
     font-size: 6px;
@@ -1356,6 +1357,30 @@ document.getElementById('close-briefing').addEventListener('click', () => {
   document.getElementById('chat-input').focus();
 });
 
+// --- Sprite portrait helper ---
+function createSpritePortrait(spriteKey, size) {
+  const info = AGENT_SPRITE_MAP[spriteKey];
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  canvas.className = 'portrait';
+  canvas.style.imageRendering = 'pixelated';
+  if (characterSheetLoaded && info) {
+    const pctx = canvas.getContext('2d');
+    pctx.imageSmoothingEnabled = false;
+    pctx.drawImage(characterSheet,
+      info.col * CHAR_SPRITE_W, info.row * CHAR_SPRITE_H,
+      CHAR_SPRITE_W, CHAR_SPRITE_H,
+      0, 0, size, size);
+  } else {
+    // Fallback: colored box
+    const pctx = canvas.getContext('2d');
+    pctx.fillStyle = AGENT_COLORS[spriteKey] || '#888';
+    pctx.fillRect(0, 0, size, size);
+  }
+  return canvas;
+}
+
 // ============================================================
 // ACCUSATION SYSTEM
 // ============================================================
@@ -1378,9 +1403,7 @@ function openAccuseModal() {
     card.className = 'suspect-card';
     card.dataset.agentId = agent.id;
 
-    const portrait = document.createElement('div');
-    portrait.className = 'portrait';
-    portrait.style.backgroundColor = AGENT_COLORS[agent.sprite] || '#888';
+    const portrait = createSpritePortrait(agent.sprite, 48);
 
     const nameEl = document.createElement('div');
     nameEl.className = 'suspect-name';
@@ -1467,11 +1490,7 @@ function showReveal(data) {
     if (suspect.isKiller) card.classList.add('guilty');
     if (suspect.count > 0) card.classList.add('accused');
 
-    const portrait = document.createElement('div');
-    portrait.className = 'portrait';
-    portrait.style.width = '40px';
-    portrait.style.height = '40px';
-    portrait.style.backgroundColor = AGENT_COLORS[suspect.sprite] || '#888';
+    const portrait = createSpritePortrait(suspect.sprite, 48);
 
     const nameEl = document.createElement('div');
     nameEl.className = 'suspect-name';
