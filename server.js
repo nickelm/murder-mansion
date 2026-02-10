@@ -124,7 +124,11 @@ async function getAgentResponse(agent, playerName, message) {
       messages: messages,
     });
 
-    const reply = response.content[0].text;
+    const rawReply = response.content[0].text;
+
+    // Strip non-verbal asterisk actions (e.g., *adjusts glasses*)
+    const cleanReply = rawReply.replace(/\*[^*]+\*/g, '').replace(/\s{2,}/g, ' ').trim();
+    const reply = cleanReply || 'Hmm...';
 
     // Store in memory
     memories.push({ role: 'user', content: `[${playerName} says]: ${message}` });
@@ -138,7 +142,7 @@ async function getAgentResponse(agent, playerName, message) {
     return reply;
   } catch (error) {
     console.error(`Error getting response from ${agent.name}:`, error.message);
-    return `*${agent.name} seems distracted and doesn't respond.*`;
+    return `${agent.name} seems distracted and doesn't respond.`;
   }
 }
 

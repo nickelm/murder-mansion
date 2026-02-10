@@ -138,11 +138,11 @@
 
   .chat-msg { margin-bottom: 6px; padding: 4px 6px; border-radius: 2px; }
   .chat-msg.player-msg { background: #1a1a1a; }
-  .chat-msg.agent-msg { background: #1a1210; border-left: 2px solid #c0392b; }
+  .chat-msg.agent-msg { background: #1a1210; border-left: 2px solid; }
   .chat-msg.whisper-msg { background: #1a1a2a; border-left: 2px solid #3498db; font-style: italic; }
   .chat-msg.system-msg { background: #0a0a0a; color: #666; font-style: italic; }
   .chat-msg .sender { font-weight: bold; }
-  .chat-msg .sender.agent { color: #e74c3c; }
+
   .chat-msg .sender.self { color: #f39c12; }
   .chat-msg .role-tag { color: #888; font-size: 7px; }
 
@@ -280,20 +280,169 @@ let nearbyAgentList = [];
 const TILE = 16;
 const SCALE = 2; // Render at 2x for crisp pixels
 
-// --- Tile colors ---
-const TILE_COLORS = {
-  0: '#2c2416',  // Floor (wood)
-  1: '#1a1210',  // Wall (dark)
-  2: '#3a2a1a',  // Door
-  3: '#1a1612',  // Furniture
-  4: '#4a1010',  // Body (crime scene)
-  5: '#1a3010',  // Garden floor
-  6: '#0a4a0a',  // Garden plant
-  7: '#2a2018',  // Hallway
+// --- Character sprites ---
+const CHAR_SPRITE_W = 48;
+const CHAR_SPRITE_H = 51;
+
+const characterSheet = new Image();
+characterSheet.src = '/assets/characters.png';
+let characterSheetLoaded = false;
+characterSheet.onload = () => { characterSheetLoaded = true; };
+
+const AGENT_SPRITE_MAP = {
+  chef:      { col: 0, row: 0 },
+  butler:    { col: 5, row: 0 },
+  lady:      { col: 3, row: 1 },
+  doctor:    { col: 4, row: 0 },
+  daughter:  { col: 3, row: 0 },
+  gardener:  { col: 0, row: 2 },
 };
 
-const WALL_COLOR = '#2a1e14';
+const ALL_SPRITE_POSITIONS = [];
+for (let r = 0; r < 4; r++) {
+  for (let c = 0; c < 6; c++) {
+    ALL_SPRITE_POSITIONS.push({ col: c, row: r });
+  }
+}
+const agentSpriteKeys = new Set(
+  Object.values(AGENT_SPRITE_MAP).map(s => `${s.col},${s.row}`)
+);
+const PLAYER_SPRITE_POOL = ALL_SPRITE_POSITIONS.filter(
+  s => !agentSpriteKeys.has(`${s.col},${s.row}`)
+);
+
+const playerSpriteAssignments = {};
+let nextPlayerSpriteIndex = 0;
+
+function getPlayerSprite(playerId) {
+  if (!playerSpriteAssignments[playerId]) {
+    playerSpriteAssignments[playerId] = PLAYER_SPRITE_POOL[nextPlayerSpriteIndex % PLAYER_SPRITE_POOL.length];
+    nextPlayerSpriteIndex++;
+  }
+  return playerSpriteAssignments[playerId];
+}
+
+// --- Tile sprites ---
+const TILE_SPRITE_SIZE = 16;
+
+const tileSheet = new Image();
+tileSheet.src = '/assets/tiles.png';
+let tileSheetLoaded = false;
+tileSheet.onload = () => { tileSheetLoaded = true; };
+
+// --- Agent colors (used for name labels, chat, and speech bubbles) ---
+const AGENT_COLORS = {
+  chef:      '#cd853f',
+  butler:    '#7393b3',
+  lady:      '#b565c4',
+  doctor:    '#5dba7d',
+  daughter:  '#e89040',
+  gardener:  '#3dbfa0',
+};
+
+function getAgentColor(agentId) {
+  // Look up agent sprite type from the agents array, then get color
+  const agent = agents.find(a => a.id === agentId);
+  if (agent && AGENT_COLORS[agent.sprite]) return AGENT_COLORS[agent.sprite];
+  return '#e74c3c';
+}
+
+// Named sprite coordinates in tiles.png
+const TILE_SPRITES = {
+  red_brick:       { col: 5, row: 0 },
+  dark_brick:      { col: 1, row: 0 },
+  wood_horizontal: { col: 1, row: 11 },
+  wood_vertical:   { col: 0, row: 11 },
+  table:           { col: 6, row: 6 },
+  bed:             { col: 5, row: 6 },
+  chest:           { col: 4, row: 4 },
+  grass:           { col: 3, row: 1 },
+  tree:            { col: 6, row: 4 },
+  fir_tree:        { col: 6, row: 3 },
+};
+
+// Determine wall sprite based on neighbors
+function getWallVariant(tx, ty) {
+  if (!mapData) return TILE_SPRITES.red_brick;
+
+  const get = (x, y) => {
+    if (y < 0 || y >= mapData.length || x < 0 || x >= mapData[0].length) return 1;
+    return mapData[y][x];
+  };
+
+  const isGarden = (t) => t === 5 || t === 6;
+  const isWalkable = (t) => t === 0 || t === 2 || t === 4 || t === 7;
+
+  const above = get(tx, ty - 1);
+  const below = get(tx, ty + 1);
+  const left = get(tx - 1, ty);
+  const right = get(tx + 1, ty);
+
+  // Adjacent to garden → dark brick fence
+  if (isGarden(above) || isGarden(below) || isGarden(left) || isGarden(right)) {
+    return TILE_SPRITES.dark_brick;
+  }
+
+  const walkAbove = isWalkable(above);
+  const walkBelow = isWalkable(below);
+  const walkLeft = isWalkable(left);
+  const walkRight = isWalkable(right);
+
+  // Horizontal wood siding: walkable on exactly one vertical side
+  if (walkAbove !== walkBelow) {
+    return TILE_SPRITES.wood_horizontal;
+  }
+
+  // Vertical wood siding: walkable on exactly one horizontal side
+  if (walkLeft !== walkRight) {
+    return TILE_SPRITES.wood_vertical;
+  }
+
+  // Interior or fully enclosed → red brick
+  return TILE_SPRITES.red_brick;
+}
+
+// Determine furniture sprite based on room location
+function getFurnitureSprite(tx, ty) {
+  // Library shelves → chest
+  if (tx >= 50 && tx < 60 && ty >= 6 && ty < 16) return TILE_SPRITES.chest;
+  // Gallery easel → chest
+  if (tx >= 0 && tx < 10 && ty >= 21 && ty < 33) return TILE_SPRITES.chest;
+  // Everything else (kitchen counter, dining table, study desk) → table
+  return TILE_SPRITES.table;
+}
+
+// Determine garden plant sprite (alternating trees and fir trees)
+function getGardenPlantSprite(tx, ty) {
+  return (tx + ty) % 2 === 0 ? TILE_SPRITES.tree : TILE_SPRITES.fir_tree;
+}
+
+// --- Floor colors per room (muted, distinguishable) ---
+const ROOM_FLOOR_COLORS = {
+  entrance:      '#342c24',
+  hallway_north: '#2e2820',
+  hallway_south: '#2e2820',
+  kitchen:       '#362e22',
+  dining_room:   '#382e26',
+  grand_hall:    '#3a3028',
+  study:         '#302c26',
+  library:       '#342824',
+  gallery:       '#2c2c34',
+  conservatory:  '#2c3428',
+  garden:        '#1e3820',
+};
+const DEFAULT_FLOOR_COLOR = '#302820';
+const GARDEN_COLOR = '#1e3820';
 const WALL_TOP_COLOR = '#3a2e24';
+
+function getFloorColor(tx, ty) {
+  for (const [id, b] of Object.entries(ROOM_BOUNDS_CLIENT)) {
+    if (tx >= b.x && tx < b.x + b.w && ty >= b.y && ty < b.y + b.h) {
+      return ROOM_FLOOR_COLORS[id] || DEFAULT_FLOOR_COLOR;
+    }
+  }
+  return DEFAULT_FLOOR_COLOR;
+}
 
 // --- Canvas setup ---
 const canvas = document.getElementById('game-canvas');
@@ -307,56 +456,30 @@ function resizeCanvas() {
 window.addEventListener('resize', resizeCanvas);
 
 // --- Drawing ---
-function drawTile(screenX, screenY, tileType) {
+function drawTileSpriteAt(x, y, s, sprite) {
+  const srcX = sprite.col * TILE_SPRITE_SIZE;
+  const srcY = sprite.row * TILE_SPRITE_SIZE;
+  // Draw 1px wider/taller to prevent gaps from floored positions; next tile paints over overlap
+  ctx.drawImage(tileSheet, srcX, srcY, TILE_SPRITE_SIZE, TILE_SPRITE_SIZE, x, y, s + 1, s + 1);
+}
+
+function drawTile(screenX, screenY, tileType, tileX, tileY) {
   const s = TILE * SCALE;
   const x = screenX;
   const y = screenY;
+  const floorColor = getFloorColor(tileX, tileY);
 
-  ctx.fillStyle = TILE_COLORS[tileType] || '#000';
-  ctx.fillRect(x, y, s, s);
-
-  // Add texture to floors
-  if (tileType === 0 || tileType === 7) {
-    // Wood grain lines
-    ctx.strokeStyle = 'rgba(255,255,255,0.03)';
-    ctx.lineWidth = 1;
-    ctx.beginPath();
-    ctx.moveTo(x, y + s * 0.3);
-    ctx.lineTo(x + s, y + s * 0.3);
-    ctx.moveTo(x, y + s * 0.7);
-    ctx.lineTo(x + s, y + s * 0.7);
-    ctx.stroke();
+  // Floor, door, hallway — room-specific muted color
+  if (tileType === 0 || tileType === 2 || tileType === 7) {
+    ctx.fillStyle = floorColor;
+    ctx.fillRect(x, y, s + 1, s + 1);
+    return;
   }
 
-  // Wall shading
-  if (tileType === 1) {
-    ctx.fillStyle = WALL_TOP_COLOR;
-    ctx.fillRect(x, y, s, s * 0.3);
-    // Brick pattern
-    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + 1, y + 1, s - 2, s * 0.5);
-  }
-
-  // Door highlight
-  if (tileType === 2) {
-    ctx.fillStyle = '#5a4a2a';
-    ctx.fillRect(x + s * 0.2, y + s * 0.1, s * 0.6, s * 0.8);
-  }
-
-  // Furniture detail
-  if (tileType === 3) {
-    ctx.fillStyle = '#2a2218';
-    ctx.fillRect(x + 2, y + 2, s - 4, s - 4);
-    ctx.strokeStyle = '#3a3228';
-    ctx.lineWidth = 1;
-    ctx.strokeRect(x + 2, y + 2, s - 4, s - 4);
-  }
-
-  // Body (crime scene) — red X
+  // Body (crime scene) — dark floor + red X (label drawn in separate pass)
   if (tileType === 4) {
     ctx.fillStyle = '#2c1010';
-    ctx.fillRect(x, y, s, s);
+    ctx.fillRect(x, y, s + 1, s + 1);
     ctx.strokeStyle = '#c0392b';
     ctx.lineWidth = 2;
     ctx.beginPath();
@@ -365,28 +488,65 @@ function drawTile(screenX, screenY, tileType) {
     ctx.moveTo(x + s - 4, y + 4);
     ctx.lineTo(x + 4, y + s - 4);
     ctx.stroke();
+    return;
   }
 
-  // Garden plants
+  // Garden floor — solid dark green
+  if (tileType === 5) {
+    ctx.fillStyle = GARDEN_COLOR;
+    ctx.fillRect(x, y, s + 1, s + 1);
+    return;
+  }
+
+  // Sprite-based tiles
+  if (tileSheetLoaded) {
+    if (tileType === 1) {
+      drawTileSpriteAt(x, y, s, getWallVariant(tileX, tileY));
+      return;
+    }
+    if (tileType === 3) {
+      ctx.fillStyle = floorColor;
+      ctx.fillRect(x, y, s + 1, s + 1);
+      drawTileSpriteAt(x, y, s, getFurnitureSprite(tileX, tileY));
+      return;
+    }
+    if (tileType === 6) {
+      ctx.fillStyle = GARDEN_COLOR;
+      ctx.fillRect(x, y, s + 1, s + 1);
+      drawTileSpriteAt(x, y, s, getGardenPlantSprite(tileX, tileY));
+      return;
+    }
+  }
+
+  // Fallback: procedural drawing (if tile sheet not loaded)
+  ctx.fillStyle = floorColor;
+  ctx.fillRect(x, y, s + 1, s + 1);
+
+  if (tileType === 1) {
+    ctx.fillStyle = WALL_TOP_COLOR;
+    ctx.fillRect(x, y, s + 1, s * 0.3);
+    ctx.strokeStyle = 'rgba(0,0,0,0.2)';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 1, y + 1, s - 2, s * 0.5);
+  }
+
+  if (tileType === 3) {
+    ctx.fillStyle = '#2a2218';
+    ctx.fillRect(x + 2, y + 2, s - 4, s - 4);
+    ctx.strokeStyle = '#3a3228';
+    ctx.lineWidth = 1;
+    ctx.strokeRect(x + 2, y + 2, s - 4, s - 4);
+  }
+
   if (tileType === 6) {
-    ctx.fillStyle = '#1a3010';
-    ctx.fillRect(x, y, s, s);
-    // Little plant shapes
+    ctx.fillStyle = GARDEN_COLOR;
+    ctx.fillRect(x, y, s + 1, s + 1);
     ctx.fillStyle = '#2a6a1a';
     ctx.fillRect(x + s * 0.2, y + s * 0.3, s * 0.6, s * 0.5);
-    ctx.fillStyle = '#3a8a2a';
-    ctx.fillRect(x + s * 0.3, y + s * 0.1, s * 0.4, s * 0.4);
-  }
-
-  // Garden floor texture
-  if (tileType === 5) {
-    ctx.fillStyle = 'rgba(40,80,20,0.1)';
-    ctx.fillRect(x + s*0.1, y + s*0.1, 2, 2);
-    ctx.fillRect(x + s*0.7, y + s*0.6, 2, 2);
   }
 }
 
-function drawSprite(screenX, screenY, color, facing, label, isAgent) {
+function drawSprite(screenX, screenY, color, facing, label, isAgent, spriteInfo) {
   const s = TILE * SCALE;
   const x = screenX;
   const y = screenY;
@@ -397,51 +557,34 @@ function drawSprite(screenX, screenY, color, facing, label, isAgent) {
   ctx.ellipse(x + s/2, y + s - 2, s*0.35, s*0.12, 0, 0, Math.PI * 2);
   ctx.fill();
 
-  if (isAgent) {
-    // Agent body — slightly larger, different shape
-    ctx.fillStyle = color;
-    // Body
-    ctx.fillRect(x + s*0.2, y + s*0.3, s*0.6, s*0.5);
-    // Head
-    ctx.fillRect(x + s*0.25, y + s*0.05, s*0.5, s*0.35);
+  if (characterSheetLoaded && spriteInfo) {
+    const srcX = spriteInfo.col * CHAR_SPRITE_W;
+    const srcY = spriteInfo.row * CHAR_SPRITE_H;
 
-    // Eyes based on facing
+    if (facing === 'left') {
+      ctx.save();
+      ctx.translate(x + s, y);
+      ctx.scale(-1, 1);
+      ctx.drawImage(characterSheet, srcX, srcY, CHAR_SPRITE_W, CHAR_SPRITE_H, 0, 0, s, s);
+      ctx.restore();
+    } else {
+      ctx.drawImage(characterSheet, srcX, srcY, CHAR_SPRITE_W, CHAR_SPRITE_H, x, y, s, s);
+    }
+  } else if (isAgent) {
+    ctx.fillStyle = color;
+    ctx.fillRect(x + s*0.2, y + s*0.3, s*0.6, s*0.5);
+    ctx.fillRect(x + s*0.25, y + s*0.05, s*0.5, s*0.35);
     ctx.fillStyle = '#fff';
     const eyeY = y + s * 0.15;
-    if (facing === 'down' || facing === 'up') {
-      ctx.fillRect(x + s*0.3, eyeY, 3, 3);
-      ctx.fillRect(x + s*0.55, eyeY, 3, 3);
-      // Pupils
-      ctx.fillStyle = '#000';
-      if (facing === 'down') {
-        ctx.fillRect(x + s*0.3, eyeY + 1, 2, 2);
-        ctx.fillRect(x + s*0.55, eyeY + 1, 2, 2);
-      } else {
-        ctx.fillRect(x + s*0.32, eyeY, 2, 2);
-        ctx.fillRect(x + s*0.57, eyeY, 2, 2);
-      }
-    } else if (facing === 'left') {
-      ctx.fillRect(x + s*0.25, eyeY, 3, 3);
-      ctx.fillRect(x + s*0.45, eyeY, 3, 3);
-      ctx.fillStyle = '#000';
-      ctx.fillRect(x + s*0.25, eyeY + 1, 2, 2);
-      ctx.fillRect(x + s*0.45, eyeY + 1, 2, 2);
-    } else {
-      ctx.fillRect(x + s*0.4, eyeY, 3, 3);
-      ctx.fillRect(x + s*0.6, eyeY, 3, 3);
-      ctx.fillStyle = '#000';
-      ctx.fillRect(x + s*0.42, eyeY + 1, 2, 2);
-      ctx.fillRect(x + s*0.62, eyeY + 1, 2, 2);
-    }
+    ctx.fillRect(x + s*0.3, eyeY, 3, 3);
+    ctx.fillRect(x + s*0.55, eyeY, 3, 3);
+    ctx.fillStyle = '#000';
+    ctx.fillRect(x + s*0.3, eyeY + 1, 2, 2);
+    ctx.fillRect(x + s*0.55, eyeY + 1, 2, 2);
   } else {
-    // Player — simpler, smaller sprite
     ctx.fillStyle = color;
-    // Body
     ctx.fillRect(x + s*0.25, y + s*0.35, s*0.5, s*0.45);
-    // Head
     ctx.fillRect(x + s*0.3, y + s*0.1, s*0.4, s*0.3);
-
-    // Eyes
     ctx.fillStyle = '#fff';
     const eyeY = y + s * 0.18;
     ctx.fillRect(x + s*0.35, eyeY, 2, 2);
@@ -453,12 +596,11 @@ function drawSprite(screenX, screenY, color, facing, label, isAgent) {
     ctx.font = `${isAgent ? 9 : 8}px "Press Start 2P"`;
     ctx.textAlign = 'center';
 
-    // Background
     const textWidth = ctx.measureText(label).width;
     ctx.fillStyle = 'rgba(0,0,0,0.7)';
     ctx.fillRect(x + s/2 - textWidth/2 - 3, y - 12, textWidth + 6, 12);
 
-    ctx.fillStyle = isAgent ? '#e74c3c' : '#e0d5c1';
+    ctx.fillStyle = isAgent ? color : '#e0d5c1';
     ctx.fillText(label, x + s/2, y - 3);
   }
 }
@@ -466,13 +608,14 @@ function drawSprite(screenX, screenY, color, facing, label, isAgent) {
 // Speech bubbles that appear over entities
 const speechBubbles = []; // { x, y, text, time, from }
 
-function addSpeechBubble(tileX, tileY, text, isAgent) {
+function addSpeechBubble(tileX, tileY, text, isAgent, color) {
   speechBubbles.push({
     x: tileX,
     y: tileY,
     text: text.length > 60 ? text.slice(0, 57) + '...' : text,
     time: Date.now(),
     isAgent: isAgent,
+    color: color || null,
     duration: Math.min(4000 + text.length * 30, 8000),
   });
   // Keep max 10 bubbles
@@ -520,7 +663,7 @@ function drawSpeechBubbles() {
 
     // Bubble background
     ctx.fillStyle = b.isAgent ? 'rgba(60,20,20,0.92)' : 'rgba(20,20,30,0.88)';
-    ctx.strokeStyle = b.isAgent ? '#c0392b' : '#555';
+    ctx.strokeStyle = b.color || (b.isAgent ? '#c0392b' : '#555');
     ctx.lineWidth = 1;
     const bx = sx - boxW / 2;
     const by = sy - boxH;
@@ -606,8 +749,9 @@ function render() {
   // Clear
   ctx.fillStyle = '#000';
   ctx.fillRect(0, 0, canvas.width, canvas.height);
+  ctx.imageSmoothingEnabled = false;
 
-  // Draw tiles
+  // Draw tiles (round coordinates to prevent bleed from adjacent sprites)
   const startX = Math.floor(camera.x);
   const startY = Math.floor(camera.y);
 
@@ -617,31 +761,35 @@ function render() {
       const ty = startY + dy;
       if (tx < 0 || tx >= mapData[0].length || ty < 0 || ty >= mapData.length) continue;
 
-      const screenX = (tx - camera.x) * s;
-      const screenY = (ty - camera.y) * s;
-      drawTile(screenX, screenY, mapData[ty][tx]);
+      const screenX = Math.floor((tx - camera.x) * s);
+      const screenY = Math.floor((ty - camera.y) * s);
+      drawTile(screenX, screenY, mapData[ty][tx], tx, ty);
     }
   }
 
   // Room labels
   drawRoomLabels();
 
-  // Draw agents
-  const AGENT_COLORS = {
-    chef: '#8B4513',
-    butler: '#2c3e50',
-    lady: '#8e44ad',
-    doctor: '#27ae60',
-    daughter: '#e67e22',
-    gardener: '#16a085',
-  };
+  // Corpse label (body tiles are at 29,15 and 30,15 — draw centered between them)
+  const corpseX = Math.floor((29.5 - camera.x) * s);
+  const corpseY = Math.floor((15 - camera.y) * s);
+  ctx.font = '7px "Press Start 2P"';
+  ctx.textAlign = 'center';
+  const corpseLabel = 'Corpse';
+  const corpseLabelW = ctx.measureText(corpseLabel).width;
+  ctx.fillStyle = 'rgba(0,0,0,0.7)';
+  ctx.fillRect(corpseX + s/2 - corpseLabelW/2 - 3, corpseY - 12, corpseLabelW + 6, 12);
+  ctx.fillStyle = '#c0392b';
+  ctx.fillText(corpseLabel, corpseX + s/2, corpseY - 3);
 
+  // Draw agents
   for (const agent of agents) {
     const pos = agent.position;
     const screenX = (pos.x - camera.x) * s;
     const screenY = (pos.y - camera.y) * s;
     const facing = agentFacings[agent.id] || pos.facing || 'down';
-    drawSprite(screenX, screenY, AGENT_COLORS[agent.sprite] || '#888', facing, agent.name, true);
+    const spriteInfo = AGENT_SPRITE_MAP[agent.sprite] || null;
+    drawSprite(screenX, screenY, AGENT_COLORS[agent.sprite] || '#888', facing, agent.name, true, spriteInfo);
   }
 
   // Draw other players
@@ -649,13 +797,13 @@ function render() {
     if (id === myPlayer.id) continue;
     const screenX = (p.x - camera.x) * s;
     const screenY = (p.y - camera.y) * s;
-    drawSprite(screenX, screenY, p.color, p.facing || 'down', p.name, false);
+    drawSprite(screenX, screenY, p.color, p.facing || 'down', p.name, false, getPlayerSprite(id));
   }
 
   // Draw my player
   const myScreenX = (myPlayer.x - camera.x) * s;
   const myScreenY = (myPlayer.y - camera.y) * s;
-  drawSprite(myScreenX, myScreenY, myPlayer.color, myPlayer.facing || 'down', myPlayer.name, false);
+  drawSprite(myScreenX, myScreenY, myPlayer.color, myPlayer.facing || 'down', myPlayer.name, false, getPlayerSprite(myPlayer.id));
 
   // Draw speech bubbles
   drawSpeechBubbles();
@@ -674,6 +822,9 @@ document.addEventListener('keydown', (e) => {
     if (e.key === 'Enter') {
       sendChat();
     }
+    if (e.key === 'Escape') {
+      document.getElementById('chat-input').blur();
+    }
     return;
   }
   if (document.activeElement === document.getElementById('name-input')) {
@@ -681,19 +832,21 @@ document.addEventListener('keydown', (e) => {
     return;
   }
 
-  keysDown.add(e.key);
-
   // Tab to focus chat
   if (e.key === 'Tab') {
     e.preventDefault();
     document.getElementById('chat-input').focus();
+    return;
   }
 
   // Enter to focus chat
   if (e.key === 'Enter') {
     e.preventDefault();
     document.getElementById('chat-input').focus();
+    return;
   }
+
+  keysDown.add(e.key);
 });
 
 document.addEventListener('keyup', (e) => {
@@ -730,9 +883,17 @@ function sendChat() {
 
   socket.emit('chat', { message: msg });
   input.value = '';
+  input.blur();
 }
 
 document.getElementById('send-btn').addEventListener('click', sendChat);
+
+document.getElementById('chat-input').addEventListener('focus', () => {
+  keysDown.clear();
+});
+document.getElementById('chat-input').addEventListener('blur', () => {
+  keysDown.clear();
+});
 
 function appendChatMessage(data) {
   const log = document.getElementById('chat-log');
@@ -740,9 +901,11 @@ function appendChatMessage(data) {
   div.className = 'chat-msg';
 
   if (data.type === 'agent') {
+    const agentColor = getAgentColor(data.fromId);
     div.className += ' agent-msg';
-    div.innerHTML = `<span class="sender agent">${data.from}</span> <span class="role-tag">(${data.agentRole})</span><br>${data.message}`;
-    addSpeechBubble(data.x, data.y, data.message, true);
+    div.style.borderLeftColor = agentColor;
+    div.innerHTML = `<span class="sender agent" style="color:${agentColor}">${data.from}</span> <span class="role-tag">(${data.agentRole})</span><br>${data.message}`;
+    addSpeechBubble(data.x, data.y, data.message, true, agentColor);
   } else if (data.type === 'whisper') {
     div.className += ' whisper-msg';
     div.innerHTML = `<span class="sender">[Whisper] ${data.from}</span> → ${data.to}<br>${data.message}`;
@@ -820,6 +983,7 @@ socket.on('playerLeft', (data) => {
   if (p) {
     appendChatMessage({ type: 'system', message: `${p.name} has left.` });
     delete allPlayers[data.id];
+    delete playerSpriteAssignments[data.id];
   }
 });
 
